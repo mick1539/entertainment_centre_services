@@ -13,6 +13,7 @@ async function printLinks() {
   for (const p of people) lines.push(`  ${p.role.padEnd(8)} ${p.name.padEnd(22)} ${base}/login/${p.link_token}`);
   lines.push('', '==== Machine fault-report links (what the QR codes open) ====');
   for (const m of machines) lines.push(`  ${m.unit_number.padEnd(5)} ${(m.name || '').padEnd(18)} ${(m.sensor_id || 'no sensor').padEnd(10)} ${base}/r/${m.qr_code}`);
+  if (!config.publicBaseUrl) lines.push('', 'NOTE: PUBLIC_BASE_URL is not set, so these use localhost and will not open on a phone.', '      Run ./scripts/use-lan-ip.sh on the Mac to fix.');
   lines.push('');
   console.log(lines.join('\n'));
 }

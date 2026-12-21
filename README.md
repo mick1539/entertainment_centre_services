@@ -18,9 +18,11 @@ You need Docker Desktop. Then:
 git clone https://github.com/mick1539/entertainment_centre_services.git
 cd entertainment_centre_services
 cp .env.example .env          # change the passwords/secrets in it
-# Optional: set PUBLIC_BASE_URL=http://<your Mac's LAN IP> in .env so email links work from a phone
+./scripts/use-lan-ip.sh       # puts the Mac's wifi address in .env, so QR codes work on phones
 docker compose up -d --build
 ```
+
+**Phones must use the Mac's wifi address, not localhost.** `./scripts/use-lan-ip.sh` detects it (`ipconfig getifaddr en0`) and sets `PUBLIC_BASE_URL`; re-run it whenever the Mac joins a different network, then reprint the QR codes. The first time a phone connects, macOS may ask whether Docker may accept incoming connections: choose **Allow** (or allow Docker under System Settings → Network → Firewall).
 
 First start takes a few minutes (image downloads, n8n set-up). Then:
 
@@ -30,7 +32,7 @@ First start takes a few minutes (image downloads, n8n set-up). Then:
 | Emails (Mailpit inbox) | http://localhost:8025 |
 | n8n (workflows) | http://localhost:5678 (create an owner account on first visit) |
 
-Find the Mac's LAN IP with `ipconfig getifaddr en0`. If the phone can't connect, allow incoming connections for Docker in macOS Firewall settings.
+If the phone still can't connect: check it is on the same wifi (not mobile data or a guest network that isolates devices), and that `http://<Mac IP>` opens in the Mac's own browser.
 
 ### Sign in
 

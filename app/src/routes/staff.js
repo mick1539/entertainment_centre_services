@@ -373,7 +373,10 @@ router.post('/machines/:id/simulate', requireLogin('manager', 'admin'), async (r
 // Printable QR stickers
 router.get('/qr', requireLogin('admin', 'manager'), async (req, res) => {
   const machines = await machinesWithStatus(req.person.customer_id);
-  const base = baseUrl(req);
+  // ?base=http://192.168.x.x lets you print codes for another address without changing .env.
+  const override = String(req.query.base || '').trim().replace(/\/$/, '');
+  const base = /^https?:\/\/[\w.-]+(:\d+)?$/.test(override) ? override : baseUrl(req);
+  const isLocal = /^https?:\/\/(localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(base);
   const cards = await Promise.all(machines.map(async (m) => {
     const url = `${base}/r/${m.qr_code}`;
     const svg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
@@ -385,7 +388,10 @@ router.get('/qr', requireLogin('admin', 'manager'), async (req, res) => {
     title: 'QR codes', person: req.person,
     body: html`
       <h1 class="noprint">QR stickers</h1>
-      <p class="noprint muted">Codes point at <strong>${base}</strong>. ${config.publicBaseUrl ? '' : 'Open this page using the Mac\'s LAN address (or set PUBLIC_BASE_URL) so phones can reach it.'} Use your browser's Print.</p>
+      ${isLocal ? html`<div class="notice noprint"><strong>These codes point at ${base}, which a phone cannot reach.</strong>
+        On the Mac run <code>./scripts/use-lan-ip.sh</code> (sets PUBLIC_BASE_URL to the Mac's wifi address), or type the address here:
+        <form method="get" action="/qr" class="inline"><input name="base" placeholder="http://192.168.1.20" required><button>Use this address</button></form></div>`
+        : html`<p class="noprint muted">Codes point at <strong>${base}</strong>. Use your browser's Print.</p>`}
       <div class="qrs">${cards}</div>`,
   }));
 });
