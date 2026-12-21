@@ -58,7 +58,7 @@ function machineState(m) {
 async function openTicketRows(customerId, engineerId = null) {
   return db.many(
     `SELECT t.*, m.unit_number, m.name AS machine_name, mt.name AS type_name, s.name AS site_name, e.name AS engineer_name
-       FROM ticket t JOIN machine m ON m.id = t.machine_id JOIN machine_type mt ON mt.id = m.machine_type_id
+       FROM ticket t LEFT JOIN machine m ON m.id = t.machine_id JOIN machine_type mt ON mt.id = t.machine_type_id
        JOIN site s ON s.id = t.site_id LEFT JOIN person e ON e.id = t.assigned_to_person_id
       WHERE t.customer_id = $1 AND t.status IN ('submitted','approved','assigned','fixed')
         AND ($2::uuid IS NULL OR t.assigned_to_person_id = $2)
@@ -73,7 +73,7 @@ const ticketTable = (rows, empty = 'Nothing open.') => rows.length ? html`
     <tbody>${rows.map((t) => html`
       <tr onclick="location='/tickets/${t.id}'">
         <td><a href="/tickets/${t.id}">${t.number}</a></td>
-        <td>${t.machine_name || t.type_name} <span class="muted">${t.unit_number}</span></td>
+        <td>${t.machine_name || t.type_name} <span class="muted">${t.unit_number || 'unit ?'}</span></td>
         <td>${t.source === 'sensor' ? html`<span class="tag">sensor</span> ` : ''}${t.symptoms}</td>
         <td>${statusPill(t.status)}</td>
         <td title="${fmtTime(t.created_at)}">${since(t.created_at)} ago</td>
@@ -139,7 +139,7 @@ router.get('/tickets', requireLogin(), async (req, res) => {
   const status = String(req.query.status || '');
   const rows = await db.many(
     `SELECT t.*, m.unit_number, m.name AS machine_name, mt.name AS type_name, e.name AS engineer_name
-       FROM ticket t JOIN machine m ON m.id = t.machine_id JOIN machine_type mt ON mt.id = m.machine_type_id
+       FROM ticket t LEFT JOIN machine m ON m.id = t.machine_id JOIN machine_type mt ON mt.id = t.machine_type_id
        LEFT JOIN person e ON e.id = t.assigned_to_person_id
       WHERE t.customer_id = $1 AND ($2 = '' OR t.status = $2)
       ORDER BY t.created_at DESC LIMIT 200`,
@@ -159,7 +159,7 @@ async function loadTicket(id, customerId) {
   return db.one(
     `SELECT t.*, m.unit_number, m.name AS machine_name, m.qr_code, m.sensor_id, m.power_state, m.power_state_since,
             mt.name AS type_name, mt.picture_url, s.name AS site_name, e.name AS engineer_name, rb.name AS raised_by_person_name
-       FROM ticket t JOIN machine m ON m.id = t.machine_id JOIN machine_type mt ON mt.id = m.machine_type_id
+       FROM ticket t LEFT JOIN machine m ON m.id = t.machine_id JOIN machine_type mt ON mt.id = t.machine_type_id
        JOIN site s ON s.id = t.site_id LEFT JOIN person e ON e.id = t.assigned_to_person_id
        LEFT JOIN person rb ON rb.id = t.raised_by_person_id
       WHERE t.id = $1 AND t.customer_id = $2`,
@@ -186,6 +186,15 @@ router.get('/tickets/:id', requireLogin(), async (req, res) => {
     : html`<a href="/media/${x.path}" target="_blank"><img src="/media/${x.path}" alt="${kind}"></a>`);
 
   const actions = [];
+  if (!t.machine_id && (isStaff(p) || p.role === 'engineer') && isOpen) {
+    const units = await db.many('SELECT id, unit_number, name FROM machine WHERE site_id = $1 AND machine_type_id = $2 AND active ORDER BY unit_number', [t.site_id, t.machine_type_id]);
+    actions.push(html`
+    <form method="post" action="/tickets/${t.id}/unit" class="inline">
+      <select name="machine_id">${units.map((u) => html`<option value="${u.id}">${u.unit_number} ${u.name || ''}</option>`)}</select>
+      <button>Set unit</button>
+    </form>
+    ${p.role === 'engineer' ? html`<p class="muted small">Or scan the machine's QR code on site: it confirms the unit and checks you in.</p>` : ''}`);
+  }
   if (isStaff(p) && t.status === 'submitted') actions.push(html`
     <form method="post" action="/tickets/${t.id}/approve" class="inline"><button class="primary">Approve</button></form>
     <form method="post" action="/tickets/${t.id}/reject" class="inline"><input name="comment" placeholder="Reason (optional)"><button>Reject</button></form>`);
@@ -218,7 +227,7 @@ router.get('/tickets/:id', requireLogin(), async (req, res) => {
           ${t.picture_url ? html`<img src="${t.picture_url}" alt="">` : ''}
           <div>
             <div class="muted">${t.site_name} · ticket #${t.number}</div>
-            <h1>${t.machine_name || t.type_name} <span class="muted">unit ${t.unit_number}</span></h1>
+            <h1>${t.machine_name || t.type_name} <span class="muted">${t.unit_number ? `unit ${t.unit_number}` : 'unit not known yet'}</span></h1>
             <div>${statusPill(t.status)} ${t.engineer_name ? html`· engineer ${t.engineer_name}` : ''}
               ${t.sensor_id ? html`· power <strong>${t.power_state}</strong>` : ''}</div>
           </div>
@@ -268,6 +277,7 @@ const withTicket = (handler) => async (req, res) => {
 router.post('/tickets/:id/approve', requireLogin('manager', 'admin'), withTicket((req, t) => t.status === 'submitted' && tickets.approve(t.id, req.person)));
 router.post('/tickets/:id/reject', requireLogin('manager', 'admin'), withTicket((req, t) => t.status === 'submitted' && tickets.reject(t.id, req.person, req.body.comment)));
 router.post('/tickets/:id/assign', requireLogin('manager', 'admin'), withTicket((req, t) => tickets.assign(t.id, req.body.engineer_id, req.person)));
+router.post('/tickets/:id/unit', requireLogin(), withTicket((req, t) => !t.machine_id && tickets.setUnit(t.id, req.body.machine_id, req.person)));
 router.post('/tickets/:id/close', requireLogin('manager', 'admin'), withTicket((req, t) => t.status === 'fixed' && tickets.close(t.id, req.person)));
 router.post('/tickets/:id/arrive', requireLogin('engineer'), withTicket(async (req, t) => {
   if (!tickets.OPEN_STATUSES.includes(t.status) || t.status === 'submitted') return;
@@ -377,6 +387,14 @@ router.get('/qr', requireLogin('admin', 'manager'), async (req, res) => {
   const override = String(req.query.base || '').trim().replace(/\/$/, '');
   const base = /^https?:\/\/[\w.-]+(:\d+)?$/.test(override) ? override : baseUrl(req);
   const isLocal = /^https?:\/\/(localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(base);
+  const sites = await db.many('SELECT * FROM site WHERE customer_id = $1 ORDER BY name', [req.person.customer_id]);
+  const siteCards = await Promise.all(sites.map(async (s) => {
+    const url = `${base}/s/${s.qr_code}`;
+    const svg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+    return html`<div class="qr site"><div class="code">${raw(svg)}</div>
+      <div class="name">Report a machine fault</div><div><strong>${s.name}</strong></div>
+      <div class="small">Scan, pick the machine from the pictures, tell us what's wrong.</div><div class="tiny muted">${url}</div></div>`;
+  }));
   const cards = await Promise.all(machines.map(async (m) => {
     const url = `${base}/r/${m.qr_code}`;
     const svg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
@@ -392,6 +410,9 @@ router.get('/qr', requireLogin('admin', 'manager'), async (req, res) => {
         On the Mac run <code>./scripts/use-lan-ip.sh</code> (sets PUBLIC_BASE_URL to the Mac's wifi address), or type the address here:
         <form method="get" action="/qr" class="inline"><input name="base" placeholder="http://192.168.1.20" required><button>Use this address</button></form></div>`
         : html`<p class="noprint muted">Codes point at <strong>${base}</strong>. Use your browser's Print.</p>`}
+      <h2 class="noprint">Site codes (reception, staff room)</h2>
+      <div class="qrs">${siteCards}</div>
+      <h2 class="noprint">Machine codes (one sticker per machine)</h2>
       <div class="qrs">${cards}</div>`,
   }));
 });

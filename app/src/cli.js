@@ -11,6 +11,9 @@ async function printLinks() {
     `SELECT m.unit_number, m.name, m.qr_code, m.sensor_id FROM machine m WHERE m.active ORDER BY m.unit_number`);
   const lines = ['', '==== Personal sign-in links (keep private) ===='];
   for (const p of people) lines.push(`  ${p.role.padEnd(8)} ${p.name.padEnd(22)} ${base}/login/${p.link_token}`);
+  const sites = await db.many('SELECT name, qr_code FROM site ORDER BY name');
+  lines.push('', '==== Site fault-report links (pick the machine from pictures) ====');
+  for (const s of sites) lines.push(`  ${s.name.padEnd(30)} ${base}/s/${s.qr_code}`);
   lines.push('', '==== Machine fault-report links (what the QR codes open) ====');
   for (const m of machines) lines.push(`  ${m.unit_number.padEnd(5)} ${(m.name || '').padEnd(18)} ${(m.sensor_id || 'no sensor').padEnd(10)} ${base}/r/${m.qr_code}`);
   if (!config.publicBaseUrl) lines.push('', 'NOTE: PUBLIC_BASE_URL is not set, so these use localhost and will not open on a phone.', '      Run ./scripts/use-lan-ip.sh on the Mac to fix.');

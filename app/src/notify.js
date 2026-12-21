@@ -22,8 +22,8 @@ async function loadTicket(ticketId) {
     `SELECT t.*, m.unit_number, m.name AS machine_name, mt.name AS type_name, s.name AS site_name,
             e.name AS engineer_name
        FROM ticket t
-       JOIN machine m ON m.id = t.machine_id
-       JOIN machine_type mt ON mt.id = m.machine_type_id
+       LEFT JOIN machine m ON m.id = t.machine_id
+       JOIN machine_type mt ON mt.id = t.machine_type_id
        JOIN site s ON s.id = t.site_id
        LEFT JOIN person e ON e.id = t.assigned_to_person_id
       WHERE t.id = $1`,
@@ -37,7 +37,7 @@ async function notifyTicket(event, ticketId) {
   if (!t) return;
   const th = await theme.forCustomer(t.customer_id);
   const brand = [th.brand_name, th.product_name].filter(Boolean).join(' ');
-  const machine = `${t.machine_name || t.type_name} (unit ${t.unit_number})`;
+  const machine = t.machine_id ? `${t.machine_name || t.type_name} (unit ${t.unit_number})` : `${t.type_name} (unit not known yet)`;
   const path = `/tickets/${t.id}`;
   const recipients = [];
   const managers = await many(
