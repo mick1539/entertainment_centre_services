@@ -1,0 +1,13 @@
+{
+  "name": "ecs-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Publishes simulated machine power on/off readings to MQTT",
+  "main": "sim.js",
+  "scripts": {
+    "start": "node sim.js"
+  },
+  "dependencies": {
+    "mqtt": "^5.18.0"
+  }
+}
