@@ -8,13 +8,16 @@ const HOURS = {
   fri: ['10:00', '00:00'], sat: ['09:00', '00:00'], sun: ['09:00', '22:00'],
 };
 
-// Demo customer branding (same values as migration 002, which updates older databases).
+// Demo customer branding (same values as migrations 002/003, which update older databases).
+// Colours from kingpins.co.uk; Montserrat stands in for their licensed Gotham font.
 const KING_PINS_THEME = {
   brand_name: 'King Pins',
   tagline: 'The Crown Jewels of Bowling',
   product_name: 'Machine Care',
   logo_url: 'https://kingpins.co.uk/wp-content/uploads/2023/05/King-Pins-Logo_yellow_horizontal-1.svg',
-  primary: '#FFD200', primary_ink: '#111111', header_bg: '#111111', header_ink: '#FFFFFF', accent: '#FFD200', link: '#7A5C00',
+  primary: '#FFCF24', primary_ink: '#000000', header_bg: '#FFFFFF', header_ink: '#000000', accent: '#FFCF24', link: '#7A5C00',
+  font_family: 'Montserrat',
+  font_css_url: 'https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap',
 };
 
 const TYPES = [

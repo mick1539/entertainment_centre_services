@@ -104,8 +104,8 @@ Each customer row has a `theme` JSON that styles the QR form, dashboard and emai
 
 ```json
 { "brand_name": "King Pins", "product_name": "Machine Care", "tagline": "The Crown Jewels of Bowling",
-  "logo_url": "https://…/logo.svg", "primary": "#FFD200", "primary_ink": "#111111",
-  "header_bg": "#111111", "header_ink": "#FFFFFF", "accent": "#FFD200", "link": "#7A5C00",
+  "logo_url": "https://…/logo.svg", "primary": "#FFCF24", "primary_ink": "#000000",
+  "header_bg": "#FFFFFF", "header_ink": "#000000", "accent": "#FFCF24", "link": "#7A5C00",
   "font_family": "Montserrat", "font_css_url": "https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700" }
 ```
 
