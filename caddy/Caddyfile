@@ -1,0 +1,10 @@
+# Plain HTTP on port 80 so a phone on the same wifi can open http://<mac-ip>/.
+# For a cloud VM, replace ":80" with your domain and Caddy will fetch a TLS
+# certificate automatically.
+:80 {
+	encode gzip
+	request_body {
+		max_size 60MB
+	}
+	reverse_proxy app:3000
+}

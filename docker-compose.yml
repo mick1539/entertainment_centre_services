@@ -1,0 +1,121 @@
+# Entertainment Centre Services: proof-of-concept stack.
+# All images are multi-arch (amd64 + arm64), so this runs on an Apple-silicon Mac
+# and on a typical cloud VM unchanged. Secrets live in .env (copy .env.example).
+
+name: ecs
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+  app:
+    build: ./app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      MQTT_URL: mqtt://mosquitto:1883
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/ecs-events
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Uncomment to reach the database from the Mac (e.g. TablePlus) on localhost only.
+    # ports:
+    #   - "127.0.0.1:5432:5432"
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+    # Uncomment to let a real gateway on the LAN publish readings (add auth first).
+    # ports:
+    #   - "1883:1883"
+
+  simulator:
+    build: ./simulator
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MQTT_URL: mqtt://mosquitto:1883
+    depends_on:
+      - mosquitto
+
+  n8n:
+    image: n8nio/n8n:3.6.8
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/opt/ecs/entrypoint.sh"]
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      N8N_SECURE_COOKIE: "false"
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: "5678"
+      N8N_LISTEN_ADDRESS: 0.0.0.0
+      WEBHOOK_URL: http://${N8N_HOST:-localhost}:5678/
+      GENERIC_TIMEZONE: ${TZ:-Europe/London}
+      TZ: ${TZ:-Europe/London}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      # SMTP used by the workflow's email node (Mailpit unless changed in .env)
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_DISABLE_STARTTLS: ${SMTP_DISABLE_STARTTLS:-true}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/opt/ecs:ro
+    depends_on:
+      - mailpit
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+    volumes:
+      - mailpit_data:/data
+    environment:
+      MP_DATABASE: /data/mailpit.db
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:
+  mosquitto_data:
+  n8n_data:
+  mailpit_data:

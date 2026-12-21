@@ -1,0 +1,24 @@
+{
+  "name": "ecs-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Entertainment centre services: fault reporting, asset register and ticketing (proof of concept)",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node src/server.js",
+    "links": "node src/cli.js links"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "express": "^5.3.0",
+    "mqtt": "^5.18.0",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.10",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4"
+  }
+}
