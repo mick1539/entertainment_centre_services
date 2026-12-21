@@ -53,6 +53,16 @@ That prints a link for each demo person and the fault-report link behind each ma
 
 All email goes to **Mailpit**, which catches it locally; nothing is delivered to these real addresses until you change the SMTP settings (see below).
 
+## Machine photos
+
+The demo ships with simple icons for each machine type. To use real photos (freely licensed, from Wikimedia Commons, credited automatically):
+
+```bash
+./scripts/fetch-demo-photos.sh
+```
+
+It downloads one photo per type into `app/public/img/photos/`, writes `CREDITS.md` there (author, licence, link; only CC0, public domain, CC BY and CC BY-SA are accepted), rebuilds the app and switches the machine types to the photos. Commit the folder to keep them. To use your own pictures instead, drop `air-hockey.jpg`, `basketball.jpg`, `racing.jpg`, `claw.jpg`, `bowling.jpg`, `pool.jpg` into that folder and run the same `UPDATE machine_type SET picture_url = ...` the script runs.
+
 ## Demo over the internet (Cloudflare tunnel)
 
 Use this when phones can't reach the Mac directly, for example when the Mac's firewall is managed by your company. A Cloudflare quick tunnel gives the demo a public `https://….trycloudflare.com` address. That address is **new every time the tunnel starts**, so the QR codes must be reprinted each time. The script does the rest.
