@@ -1,7 +1,15 @@
 // Demo data: one customer, one site, a handful of machines, three people and a
 // few closed historical tickets so the metrics have something to show.
 // Runs automatically on first start (when there are no customers).
+const fs = require('node:fs');
+const path = require('node:path');
 const { one, tx } = require('./db');
+
+// Prefer a photo from scripts/fetch-demo-photos.sh when one has been downloaded.
+const picture = (svgPath) => {
+  const photo = `/img/photos/${path.basename(svgPath, '.svg')}.jpg`;
+  return fs.existsSync(path.join(__dirname, '..', 'public', photo)) ? photo : svgPath;
+};
 
 const HOURS = {
   mon: ['10:00', '23:00'], tue: ['10:00', '23:00'], wed: ['10:00', '23:00'], thu: ['10:00', '23:00'],
@@ -56,7 +64,7 @@ async function seedIfEmpty() {
     for (const t of TYPES) {
       const r = await q(
         `INSERT INTO machine_type(customer_id, name, category, picture_url) VALUES ($1,$2,$3,$4) RETURNING id`,
-        [customer.id, t.name, t.category, t.picture]
+        [customer.id, t.name, t.category, picture(t.picture)]
       );
       typeIds[t.name] = r.id;
     }
