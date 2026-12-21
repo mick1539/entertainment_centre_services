@@ -8,6 +8,15 @@ const HOURS = {
   fri: ['10:00', '00:00'], sat: ['09:00', '00:00'], sun: ['09:00', '22:00'],
 };
 
+// Demo customer branding (same values as migration 002, which updates older databases).
+const KING_PINS_THEME = {
+  brand_name: 'King Pins',
+  tagline: 'The Crown Jewels of Bowling',
+  product_name: 'Machine Care',
+  logo_url: 'https://kingpins.co.uk/wp-content/uploads/2023/05/King-Pins-Logo_yellow_horizontal-1.svg',
+  primary: '#FFD200', primary_ink: '#111111', header_bg: '#111111', header_ink: '#FFFFFF', accent: '#FFD200', link: '#7A5C00',
+};
+
 const TYPES = [
   { name: 'Air hockey table', category: 'arcade', picture: '/img/air-hockey.svg' },
   { name: 'Basketball shooter', category: 'arcade', picture: '/img/basketball.svg' },
@@ -33,10 +42,10 @@ async function seedIfEmpty() {
 
   await tx(async (c) => {
     const q = async (sql, p) => (await c.query(sql, p)).rows[0];
-    const customer = await q(`INSERT INTO customer(name, slug) VALUES ('Demo Leisure Ltd', 'demo') RETURNING id`);
+    const customer = await q(`INSERT INTO customer(name, slug, theme) VALUES ('King Pins', 'demo', $1) RETURNING id`, [JSON.stringify(KING_PINS_THEME)]);
     const site = await q(
       `INSERT INTO site(customer_id, name, address, timezone, opening_hours)
-       VALUES ($1, 'Leeds', 'Demo address, Leeds', 'Europe/London', $2) RETURNING id`,
+       VALUES ($1, 'Leeds – White Rose Centre', 'White Rose Shopping Centre, Leeds', 'Europe/London', $2) RETURNING id`,
       [customer.id, JSON.stringify(HOURS)]
     );
 

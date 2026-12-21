@@ -99,7 +99,7 @@ router.get('/dashboard', requireLogin(), async (req, res) => {
     ['Fault downtime', fmtDuration(sum.fault_downtime_s)],
     ['Sensor off time', fmtDuration(sum.sensor_off_s)],
   ];
-  res.send(layout({
+  res.send(layout({ theme: req.theme,
     title: 'Dashboard', person: p, refresh: 15,
     body: html`
       ${mine ? html`<section><h2>My jobs</h2>${ticketTable(mine, 'No jobs assigned to you.')}</section>` : ''}
@@ -145,7 +145,7 @@ router.get('/tickets', requireLogin(), async (req, res) => {
       ORDER BY t.created_at DESC LIMIT 200`,
     [req.person.customer_id, status]);
   const filters = ['', 'submitted', 'approved', 'assigned', 'fixed', 'closed', 'rejected'];
-  res.send(layout({
+  res.send(layout({ theme: req.theme,
     title: 'Tickets', person: req.person,
     body: html`
       <h1>Tickets</h1>
@@ -210,7 +210,7 @@ router.get('/tickets/:id', requireLogin(), async (req, res) => {
   if (isStaff(p) && t.status === 'fixed') actions.push(html`
     <form method="post" action="/tickets/${t.id}/close" class="inline"><button class="primary">Close ticket</button></form>`);
 
-  res.send(layout({
+  res.send(layout({ theme: req.theme,
     title: `Ticket #${t.number}`, person: p,
     body: html`
       <section class="card">
@@ -292,7 +292,7 @@ router.get('/machines', requireLogin('manager', 'admin'), async (req, res) => {
   ]);
   const counts = Object.fromEntries((await db.many(
     `SELECT machine_id, count(*)::int AS n FROM ticket WHERE customer_id = $1 GROUP BY machine_id`, [p.customer_id])).map((r) => [r.machine_id, r.n]));
-  res.send(layout({
+  res.send(layout({ theme: req.theme,
     title: 'Machines', person: p,
     body: html`
       <h1>Asset register</h1>
@@ -343,7 +343,7 @@ router.get('/machines/:id', requireLogin('manager', 'admin'), async (req, res) =
     db.many(`SELECT t.*, e.name AS engineer_name, $2::text AS unit_number, $3::text AS machine_name FROM ticket t
              LEFT JOIN person e ON e.id = t.assigned_to_person_id WHERE machine_id = $1 ORDER BY created_at DESC`, [m.id, m.unit_number, m.name]),
   ]);
-  res.send(layout({
+  res.send(layout({ theme: req.theme,
     title: m.name || m.unit_number, person: p,
     body: html`
       <section class="card">
@@ -381,7 +381,7 @@ router.get('/qr', requireLogin('admin', 'manager'), async (req, res) => {
       <div class="name">${m.name || m.type_name}</div><div>Unit <strong>${m.unit_number}</strong></div>
       <div class="small">Machine not working? Scan to report it.</div><div class="tiny muted">${url}</div></div>`;
   }));
-  res.send(layout({
+  res.send(layout({ theme: req.theme,
     title: 'QR codes', person: req.person,
     body: html`
       <h1 class="noprint">QR stickers</h1>

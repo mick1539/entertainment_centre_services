@@ -3,6 +3,7 @@ const express = require('express');
 const db = require('../db');
 const tickets = require('../tickets');
 const { html, layout, statusPill } = require('../views');
+const theme = require('../theme');
 
 const router = express.Router();
 
@@ -15,11 +16,11 @@ const SYMPTOMS = {
 
 router.get('/', (req, res) => {
   if (req.person) return res.redirect('/dashboard');
-  res.send(layout({
+  res.send(layout({ theme: req.theme,
     title: 'Welcome',
     body: html`
       <section class="card narrow">
-        <h1>Venue Service</h1>
+        <h1>${req.theme.brand_name}${req.theme.product_name ? ` ${req.theme.product_name}` : ''}</h1>
         <p><strong>Reporting a fault?</strong> Scan the QR code on the machine.</p>
         <p><strong>Staff and engineers:</strong> open your personal sign-in link (it was emailed to you, or ask your admin).</p>
       </section>`,
@@ -28,7 +29,7 @@ router.get('/', (req, res) => {
 
 router.get('/login/:token', async (req, res) => {
   const person = await db.one('SELECT * FROM person WHERE link_token = $1 AND active', [req.params.token]);
-  if (!person) return res.status(404).send(layout({ title: 'Link not valid', body: html`<section class="card narrow"><h1>That link is not valid</h1><p>Ask your admin for a new one.</p></section>` }));
+  if (!person) return res.status(404).send(layout({ theme: req.theme, title: 'Link not valid', body: html`<section class="card narrow"><h1>That link is not valid</h1><p>Ask your admin for a new one.</p></section>` }));
   res.cookie('ecs_session', person.link_token, { signed: true, httpOnly: true, sameSite: 'lax', maxAge: 30 * 24 * 3600 * 1000 });
   const next = String(req.query.next || '');
   res.redirect(next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard');
@@ -63,7 +64,8 @@ function machineHeader(m) {
 // QR code landing page: the fault form (or check-in for the assigned engineer).
 router.get('/r/:code', async (req, res) => {
   const m = await loadMachineByQr(req.params.code);
-  if (!m) return res.status(404).send(layout({ title: 'Unknown machine', body: html`<section class="card narrow"><h1>Machine not found</h1><p>This QR code is not registered.</p></section>` }));
+  if (m) req.theme = await theme.forCustomer(m.customer_id);
+  if (!m) return res.status(404).send(layout({ theme: req.theme, title: 'Unknown machine', body: html`<section class="card narrow"><h1>Machine not found</h1><p>This QR code is not registered.</p></section>` }));
   const open = await tickets.openTicketFor(m.id);
   const p = req.person && req.person.customer_id === m.customer_id ? req.person : null;
 
@@ -76,7 +78,7 @@ router.get('/r/:code', async (req, res) => {
     </section>` : '';
 
   const symptoms = [...SYMPTOMS.common, ...(SYMPTOMS[m.category] || [])];
-  res.send(layout({
+  res.send(layout({ theme: req.theme,
     title: `Report a fault: ${m.unit_number}`,
     person: p,
     body: html`
@@ -103,6 +105,7 @@ router.get('/r/:code', async (req, res) => {
 router.post('/r/:code', (req, res, next) => req.app.locals.upload.array('media', 4)(req, res, next), async (req, res) => {
   const m = await loadMachineByQr(req.params.code);
   if (!m) return res.status(404).send('Unknown machine');
+  req.theme = await theme.forCustomer(m.customer_id);
   const p = req.person && req.person.customer_id === m.customer_id ? req.person : null;
   const picked = [].concat(req.body.symptom || []).filter(Boolean);
   const notes = (req.body.notes || '').trim();
@@ -122,7 +125,7 @@ router.post('/r/:code', (req, res, next) => req.app.locals.upload.array('media',
     });
     number = t.number; ticketId = t.id;
   }
-  res.send(layout({
+  res.send(layout({ theme: req.theme,
     title: 'Thanks', person: p,
     body: html`
       <section class="card narrow">

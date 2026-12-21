@@ -8,6 +8,7 @@ const config = require('./config');
 const db = require('./db');
 const { seedIfEmpty } = require('./seed');
 const sensors = require('./sensors');
+const theme = require('./theme');
 
 fs.mkdirSync(config.uploadDir, { recursive: true });
 
@@ -35,6 +36,7 @@ app.locals.upload = upload;
 app.use(async (req, res, next) => {
   const token = req.signedCookies.ecs_session;
   req.person = token ? await db.one('SELECT * FROM person WHERE link_token = $1 AND active', [token]) : null;
+  req.theme = await theme.forCustomer(req.person && req.person.customer_id);
   next();
 });
 

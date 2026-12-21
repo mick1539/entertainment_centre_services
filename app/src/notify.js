@@ -4,6 +4,8 @@
 const nodemailer = require('nodemailer');
 const config = require('./config');
 const { one, many } = require('./db');
+const theme = require('./theme');
+const { esc } = require('./views');
 
 const mailer = nodemailer.createTransport({
   host: config.smtpHost, port: config.smtpPort, secure: config.smtpSecure, ignoreTLS: config.smtpDisableStartTls,
@@ -33,6 +35,8 @@ async function loadTicket(ticketId) {
 async function notifyTicket(event, ticketId) {
   const t = await loadTicket(ticketId);
   if (!t) return;
+  const th = await theme.forCustomer(t.customer_id);
+  const brand = [th.brand_name, th.product_name].filter(Boolean).join(' ');
   const machine = `${t.machine_name || t.type_name} (unit ${t.unit_number})`;
   const path = `/tickets/${t.id}`;
   const recipients = [];
@@ -52,10 +56,17 @@ async function notifyTicket(event, ticketId) {
     `Status: ${t.status}${t.engineer_name ? ` (engineer: ${t.engineer_name})` : ''}`,
   ].filter(Boolean).join('\n');
 
-  const toManagers = (lead) => managers.forEach((p) =>
-    recipients.push({ name: p.name, email: p.email, role: p.role, text: `${lead}\n\n${summary}\n\nOpen: ${loginLink(p, path)}\n` }));
+  const message = (p, lead, linkLabel, extra = '') => {
+    const link = loginLink(p, path);
+    return {
+      name: p.name, email: p.email, role: p.role,
+      text: `${lead}\n\n${summary}\n\n${linkLabel}: ${link}\n${extra ? `${extra}\n` : ''}\n${brand}${th.tagline ? ` · ${th.tagline}` : ''}\n`,
+      html: emailHtml(th, brand, lead, summary, linkLabel, link, extra),
+    };
+  };
+  const toManagers = (lead) => managers.forEach((p) => recipients.push(message(p, lead, 'Open ticket')));
   const toEngineer = (lead) => engineer && engineer.email &&
-    recipients.push({ name: engineer.name, email: engineer.email, role: 'engineer', text: `${lead}\n\n${summary}\n\nOpen the job: ${loginLink(engineer, path)}\nWhen on site, scan the machine's QR code to check in.\n` });
+    recipients.push(message({ ...engineer, role: 'engineer' }, lead, 'Open the job', "When on site, scan the machine's QR code to check in."));
 
   switch (event) {
     case 'ticket.needs_approval':
@@ -81,11 +92,29 @@ async function notifyTicket(event, ticketId) {
   }
   if (!recipients.length) return;
 
+  subject = `[${th.brand_name}] ${subject}`;
   const payload = {
-    event, from: config.notifyFrom, subject, recipients,
+    event, from: `"${brand.replace(/"/g, '')}" <${config.notifyFrom}>`, subject, recipients,
     ticket: { id: t.id, number: Number(t.number), status: t.status, machine, site: t.site_name, source: t.source, symptoms: t.symptoms },
   };
   await deliver(payload);
+}
+
+// Simple branded HTML version of the email (inline styles for mail clients).
+function emailHtml(th, brand, lead, summary, linkLabel, link, extra) {
+  // Text wordmark rather than the logo: many mail clients (e.g. Gmail) do not show SVG images.
+  const head = `<strong style="font-size:22px;letter-spacing:1px;color:${th.header_ink}">${esc(th.brand_name)}</strong>`;
+  return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;border:1px solid #e5e7eb">
+  <div style="background:${th.header_bg};padding:14px 18px;border-bottom:4px solid ${th.accent}">${head}
+    ${th.product_name ? `<div style="color:${th.accent};font-size:11px;letter-spacing:2px;text-transform:uppercase;margin-top:6px">${esc(th.product_name)}</div>` : ''}</div>
+  <div style="padding:18px;color:#111;font-size:15px;line-height:1.5">
+    <p style="margin-top:0"><strong>${esc(lead)}</strong></p>
+    <pre style="font-family:inherit;white-space:pre-wrap;background:#f6f6f6;padding:12px;border-radius:6px">${esc(summary)}</pre>
+    <p><a href="${esc(link)}" style="display:inline-block;background:${th.primary};color:${th.primary_ink};padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:bold">${esc(linkLabel)}</a></p>
+    ${extra ? `<p style="color:#555">${esc(extra)}</p>` : ''}
+  </div>
+  <div style="padding:10px 18px;color:#888;font-size:12px;border-top:1px solid #eee">${esc(brand)}${th.tagline ? ` · ${esc(th.tagline)}` : ''}</div>
+</div>`;
 }
 
 async function deliver(payload) {
@@ -103,7 +132,7 @@ async function deliver(payload) {
   }
   for (const r of payload.recipients) {
     try {
-      await mailer.sendMail({ from: payload.from, to: r.email, subject: payload.subject, text: r.text });
+      await mailer.sendMail({ from: payload.from, to: r.email, subject: payload.subject, text: r.text, html: r.html });
     } catch (e) {
       console.error(`[notify] direct email to ${r.email} failed: ${e.message}`);
     }

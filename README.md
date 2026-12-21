@@ -8,7 +8,7 @@ Fault reporting, asset register and ticketing for venue machines (arcades, bowli
 - **Engineers** check in by scanning the machine's QR code (proves they are at the right unit), record findings and upload proof-of-fix.
 - **Dashboard** shows machine status, open tickets and the service metrics: fault → ticket, ticket → engineer on site, ticket → fixed, downtime.
 
-Multi-tenant from the start: every record belongs to a customer (venue operator).
+Multi-tenant from the start: every record belongs to a customer (venue operator), and each customer has its own branding. The demo customer is branded as **King Pins** (Leeds, White Rose Centre).
 
 ## Run it (Mac, Apple silicon or Intel)
 
@@ -96,9 +96,24 @@ All images are multi-arch (arm64 + amd64). Data lives in named volumes, so `dock
 | `PUBLIC_BASE_URL` | blank | Address used in QR codes and email links. |
 | `SMTP_*`, `NOTIFY_FROM` | Mailpit | Outgoing email. Point at a real provider for live delivery, then `docker compose up -d app n8n`. |
 
+## Branding (per customer)
+
+Each customer row has a `theme` JSON that styles the QR form, dashboard and emails for that operator's staff and engineers:
+
+```json
+{ "brand_name": "King Pins", "product_name": "Machine Care", "tagline": "The Crown Jewels of Bowling",
+  "logo_url": "https://…/logo.svg", "primary": "#FFD200", "primary_ink": "#111111",
+  "header_bg": "#111111", "header_ink": "#FFFFFF", "accent": "#FFD200", "link": "#7A5C00",
+  "font_family": "Montserrat", "font_css_url": "https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700" }
+```
+
+All keys are optional; anything missing falls back to the neutral default look. Colours must be hex, URLs must be https. To re-brand, update the row, e.g.
+`docker compose exec postgres psql -U ecs -d ecs -c "UPDATE customer SET theme = theme || '{\"primary\":\"#E4002B\"}' WHERE slug='demo'"`.
+The logo is loaded from the operator's website, so the header shows the brand name as text when the Mac is offline. Emails use a text wordmark because many mail clients block SVG logos.
+
 ## Data model
 
-`customer` → `site` (address, timezone, opening hours) → `machine` (type, unit number, QR code, optional sensor, current power state)
+`customer` (name, theme) → `site` (address, timezone, opening hours) → `machine` (type, unit number, QR code, optional sensor, current power state)
 `machine_type` (name, category, picture) · `person` (manager / engineer / admin, personal link token)
 `ticket` (source qr/sensor/manual, symptoms, notes, raised by, status submitted → approved → assigned → fixed → closed, plus timestamps `fault_detected_at`, `created_at`, `approved_at`, `assigned_at`, `first_arrival_at`, `fixed_at`, `closed_at`)
 `approval` (person or rule, when) · `visit` (engineer, arrival, unit confirmed by QR or typed number, findings, fixed) · `ticket_media` (report photos, proof-of-fix) · `ticket_event` (audit trail) · `sensor_reading` (timestamped on/off per machine)

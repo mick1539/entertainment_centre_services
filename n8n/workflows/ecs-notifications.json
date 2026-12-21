@@ -33,7 +33,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "// The app sends { event, from, subject, recipients: [{ name, email, role, text }], ticket }.\n// Each recipient has their own text because it carries their personal sign-in link.\n// Fan out to one item per recipient. Add a WhatsApp branch here later.\nconst out = [];\nfor (const item of $input.all()) {\n  const b = item.json.body || item.json;\n  for (const r of (b.recipients || [])) {\n    if (!r.email) continue;\n    out.push({ json: { from: b.from || 'alerts@ecs.local', to: r.email, name: r.name, role: r.role, subject: b.subject, text: r.text || b.text || '', event: b.event } });\n  }\n}\nreturn out;"
+        "jsCode": "// The app sends { event, from, subject, recipients: [{ name, email, role, text, html }], ticket }.\n// Each recipient has their own text because it carries their personal sign-in link.\n// Fan out to one item per recipient. Add a WhatsApp branch here later.\nconst out = [];\nfor (const item of $input.all()) {\n  const b = item.json.body || item.json;\n  for (const r of (b.recipients || [])) {\n    if (!r.email) continue;\n    out.push({ json: { from: b.from || 'alerts@ecs.local', to: r.email, name: r.name, role: r.role, subject: b.subject, text: r.text || b.text || '', html: r.html || '', event: b.event } });\n  }\n}\nreturn out;"
       }
     },
     {
@@ -56,11 +56,12 @@
         "fromEmail": "={{ $json.from }}",
         "toEmail": "={{ $json.to }}",
         "subject": "={{ $json.subject }}",
-        "emailFormat": "text",
+        "emailFormat": "both",
         "text": "={{ $json.text }}",
         "options": {
           "appendAttribution": false
-        }
+        },
+        "html": "={{ $json.html || $json.text }}"
       }
     }
   ],
