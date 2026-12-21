@@ -52,6 +52,30 @@ That prints a link for each demo person and the fault-report link behind each ma
 
 All email goes to **Mailpit**, which catches it locally; nothing is delivered to these real addresses until you change the SMTP settings (see below).
 
+## Demo over the internet (Cloudflare tunnel)
+
+Use this when phones can't reach the Mac directly, for example when the Mac's firewall is managed by your company. A Cloudflare quick tunnel gives the demo a public `https://….trycloudflare.com` address. That address is **new every time the tunnel starts**, so the QR codes must be reprinted each time. The script does the rest.
+
+One-off setup: `brew install cloudflared`
+
+| Do this | Command |
+|---|---|
+| Start the tunnel (or after a restart, sleep or new wifi) | `./scripts/demo-tunnel.sh start` |
+| Check it's up and which address it uses | `./scripts/demo-tunnel.sh status` |
+| Stop it after the demo | `./scripts/demo-tunnel.sh stop` |
+| Get a fresh address | `./scripts/demo-tunnel.sh stop && ./scripts/demo-tunnel.sh start` |
+
+`start` makes sure the stack is running, starts `cloudflared`, reads the new address, writes it to `PUBLIC_BASE_URL` in `.env`, restarts the app so QR codes and email links use it, and prints:
+- the demo address,
+- a ready-signed-in link to the **QR codes** page: open it and print. Codes printed for an earlier address no longer work,
+- everyone's sign-in links.
+
+Notes:
+- While the tunnel runs, anyone with the address can open the demo. Stop it when you're done.
+- If `status` says the address isn't answering, wait a minute. Quick tunnels sometimes take a little while to go live.
+- For an address that never changes, set up a named Cloudflare tunnel on your own domain later. Then set `PUBLIC_BASE_URL` once and skip this script.
+- On a network where phones can reach the Mac, `./scripts/use-lan-ip.sh` (wifi address, no tunnel) still works.
+
 ## Demo script (about 5 minutes)
 
 1. **Print QR codes**: sign in as admin, open **QR codes** using the Mac's LAN address (the codes point at whatever address you opened the page on, or `PUBLIC_BASE_URL`).
