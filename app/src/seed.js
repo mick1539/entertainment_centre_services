@@ -89,9 +89,9 @@ async function seedIfEmpty() {
       const created = `${fault} + interval '${h.faultToTicketMin} minutes'`;
       const fixed = `${created} + interval '${h.ticketToFixMin} minutes'`;
       const t = await q(
-        `INSERT INTO ticket(customer_id, site_id, machine_id, source, symptoms, raised_by_person_id, raised_by_name, status,
+        `INSERT INTO ticket(customer_id, site_id, machine_id, machine_type_id, source, symptoms, raised_by_person_id, raised_by_name, status,
            assigned_to_person_id, fault_detected_at, created_at, approved_at, assigned_at, first_arrival_at, fixed_at, closed_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,'closed',$8, ${fault}, ${created}, ${created}, ${created},
+         VALUES ($1,$2,$3,(SELECT machine_type_id FROM machine WHERE id = $3),$4,$5,$6,$7,'closed',$8, ${fault}, ${created}, ${created}, ${created},
            ${fixed} - interval '20 minutes', ${fixed}, ${fixed} + interval '10 minutes', ${fixed} + interval '10 minutes')
          RETURNING id, created_at, fixed_at`,
         [customer.id, site.id, machineIds[h.unit], h.source, h.symptoms,

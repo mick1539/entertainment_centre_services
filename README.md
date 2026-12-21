@@ -3,6 +3,7 @@
 Fault reporting, asset register and ticketing for venue machines (arcades, bowling, pool).
 
 - **QR code on every machine** opens a phone-friendly fault form (symptoms, notes, photo/video).
+- **Site QR code** (e.g. at reception): pick the machine from pictures, then the unit, or "not sure" and the engineer confirms it on site.
 - **Power sensors** report on/off over MQTT. A machine that is off for too long (30 min in production) raises a ticket by itself.
 - **Tickets** are approved automatically, assigned to an engineer, and emailed out through **n8n**.
 - **Engineers** check in by scanning the machine's QR code (proves they are at the right unit), record findings and upload proof-of-fix.
@@ -80,10 +81,11 @@ Notes:
 
 1. **Print QR codes**: sign in as admin, open **QR codes** using the Mac's LAN address (the codes point at whatever address you opened the page on, or `PUBLIC_BASE_URL`).
 2. **Report a fault from a phone**: scan a code (or open a machine's `/r/...` link), tick symptoms, add a photo, send. The ticket is auto-approved and assigned, and emails appear in Mailpit.
-3. **Sensor auto-raise**: on the dashboard, press **Simulate power off** on a machine. After `OFF_THRESHOLD_SECONDS` (120 s in `.env.example`) a ticket appears by itself, marked *sensor*, and emails go out.
+3. **Report without knowing the unit**: scan the **site code** (top of the QR codes page, e.g. at reception). Tap the machine type from the pictures, then either pick the unit or choose **Not sure which one** and say where it is. The ticket is raised with the unit "to be confirmed". When the engineer scans that machine's own QR code, they're asked "Is this the faulty …?" and checking in confirms the unit. Staff can also set the unit on the ticket page.
+4. **Sensor auto-raise**: on the dashboard, press **Simulate power off** on a machine. After `OFF_THRESHOLD_SECONDS` (120 s in `.env.example`) a ticket appears by itself, marked *sensor*, and emails go out.
    Command-line alternative: `docker compose exec simulator node sim.js off SNS-0003` (and `on` to restore).
-4. **Engineer visit**: open the engineer's sign-in link on a phone, then scan the faulty machine's QR code → **check in** → enter findings, add a proof photo, submit. The manager is emailed that it's fixed.
-5. **Close**: as manager, open the ticket and **Close** it. The ticket timeline shows each step with elapsed times; the dashboard tiles update.
+5. **Engineer visit**: open the engineer's sign-in link on a phone, then scan the faulty machine's QR code → **check in** → enter findings, add a proof photo, submit. The manager is emailed that it's fixed.
+6. **Close**: as manager, open the ticket and **Close** it. The ticket timeline shows each step with elapsed times; the dashboard tiles update.
 
 ## How it fits together
 
