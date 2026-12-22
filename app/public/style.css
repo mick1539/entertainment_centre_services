@@ -88,4 +88,4 @@ ul.events { padding-left: 1rem; font-size: .9rem; }
   .two { grid-template-columns: 1fr; }
   table.list th:nth-child(5), table.list td:nth-child(5), table.list th:nth-child(6), table.list td:nth-child(6) { display: none; }
 }
-@media print { header, .noprint { display: none; } main { max-width: none; } body { background: #fff; } }
+@media print { header, .noprint { display: none; } .qr a { color: var(--muted); text-decoration: none; } main { max-width: none; } body { background: #fff; } }

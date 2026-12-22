@@ -393,14 +393,14 @@ router.get('/qr', requireLogin('admin', 'manager'), async (req, res) => {
     const svg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
     return html`<div class="qr site"><div class="code">${raw(svg)}</div>
       <div class="name">Report a machine fault</div><div><strong>${s.name}</strong></div>
-      <div class="small">Scan, pick the machine from the pictures, tell us what's wrong.</div><div class="tiny muted">${url}</div></div>`;
+      <div class="small">Scan, pick the machine from the pictures, tell us what's wrong.</div><div class="tiny"><a href="${url}" target="_blank" rel="noopener">${url}</a></div></div>`;
   }));
   const cards = await Promise.all(machines.map(async (m) => {
     const url = `${base}/r/${m.qr_code}`;
     const svg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
     return html`<div class="qr"><div class="code">${raw(svg)}</div>
       <div class="name">${m.name || m.type_name}</div><div>Unit <strong>${m.unit_number}</strong></div>
-      <div class="small">Machine not working? Scan to report it.</div><div class="tiny muted">${url}</div></div>`;
+      <div class="small">Machine not working? Scan to report it.</div><div class="tiny"><a href="${url}" target="_blank" rel="noopener">${url}</a></div></div>`;
   }));
   res.send(layout({ theme: req.theme,
     title: 'QR codes', person: req.person,
