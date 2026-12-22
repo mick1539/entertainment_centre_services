@@ -40,6 +40,12 @@ router.get('/logout', (req, res) => {
   res.redirect('/');
 });
 
+// Who is reporting on a machine page. Pages reached from the site link (?via=site) are always
+// the public form, even in a browser where a member of staff is signed in.
+const viaSite = (req) => req.query.via === 'site';
+const reporter = (req, customerId) =>
+  (!viaSite(req) && req.person && req.person.customer_id === customerId ? req.person : null);
+
 async function loadMachineByQr(code) {
   return db.one(
     `SELECT m.*, mt.name AS type_name, mt.category, mt.picture_url, s.name AS site_name
@@ -111,7 +117,7 @@ router.get('/r/:code', async (req, res) => {
   if (!m) return notFound(req, res, 'machine');
   req.theme = await theme.forCustomer(m.customer_id);
   const open = await tickets.openTicketFor(m.id);
-  const p = req.person && req.person.customer_id === m.customer_id ? req.person : null;
+  const p = reporter(req, m.customer_id);
   const isEngineer = p && p.role === 'engineer';
   // Tickets raised from the site QR as "not sure which one" for this type: the engineer can claim them here.
   const unknown = isEngineer && !open ? await tickets.unknownUnitTickets(m.site_id, m.machine_type_id) : [];
@@ -139,7 +145,7 @@ router.get('/r/:code', async (req, res) => {
         ${machineHeader(m)}
         ${engineerCheckin}
         ${open && !engineerCheckin ? html`<p class="notice">This machine already has an open fault (ticket #${open.number}, ${statusPill(open.status)}). Anything you add below is attached to it.</p>` : ''}
-        ${reportForm({ action: `/r/${m.qr_code}`, p, category: m.category })}
+        ${reportForm({ action: `/r/${m.qr_code}${viaSite(req) ? '?via=site' : ''}`, p, category: m.category })}
       </section>`,
   }));
 });
@@ -148,7 +154,7 @@ router.post('/r/:code', (req, res, next) => req.app.locals.upload.array('media',
   const m = await loadMachineByQr(req.params.code);
   if (!m) return res.status(404).send('Unknown machine');
   req.theme = await theme.forCustomer(m.customer_id);
-  const p = req.person && req.person.customer_id === m.customer_id ? req.person : null;
+  const p = reporter(req, m.customer_id);
   const r = readReport(req, p);
 
   const open = await tickets.openTicketFor(m.id);
@@ -184,6 +190,7 @@ router.post('/r/:code/checkin', async (req, res) => {
 });
 
 // ---- Site QR (e.g. at reception): choose the machine from pictures ----
+// Always the public view: any staff sign-in is ignored, so the link looks the same to everyone.
 
 async function loadSiteByQr(code) {
   return db.one('SELECT * FROM site WHERE qr_code = $1', [code]);
@@ -193,12 +200,11 @@ router.get('/s/:code', async (req, res) => {
   const site = await loadSiteByQr(req.params.code);
   if (!site) return notFound(req, res, 'site');
   req.theme = await theme.forCustomer(site.customer_id);
-  const p = req.person && req.person.customer_id === site.customer_id ? req.person : null;
   const types = await db.many(
     `SELECT mt.id, mt.name, mt.picture_url, count(m.id)::int AS units
        FROM machine m JOIN machine_type mt ON mt.id = m.machine_type_id
       WHERE m.site_id = $1 AND m.active GROUP BY mt.id ORDER BY mt.name`, [site.id]);
-  res.send(layout({ theme: req.theme, title: `Report a fault: ${site.name}`, person: p,
+  res.send(layout({ theme: req.theme, title: `Report a fault: ${site.name}`,
     body: html`
       <section class="card narrow">
         <div class="muted">${site.name}</div>
@@ -226,19 +232,18 @@ router.get('/s/:code/t/:typeId', async (req, res) => {
   const { site, type } = await siteAndType(req);
   if (!site || !type) return notFound(req, res, 'machine type');
   req.theme = await theme.forCustomer(site.customer_id);
-  const p = req.person && req.person.customer_id === site.customer_id ? req.person : null;
   const units = await db.many(
     `SELECT m.*, (SELECT number FROM ticket t WHERE t.machine_id = m.id AND t.status = ANY($3) LIMIT 1) AS open_number
        FROM machine m WHERE m.site_id = $1 AND m.machine_type_id = $2 AND m.active ORDER BY m.unit_number`,
     [site.id, type.id, tickets.OPEN_STATUSES]);
-  res.send(layout({ theme: req.theme, title: type.name, person: p,
+  res.send(layout({ theme: req.theme, title: type.name,
     body: html`
       <section class="card narrow">
         <p><a href="/s/${site.qr_code}">← All machines</a></p>
         <div class="machine-head">${type.picture_url ? html`<img src="${type.picture_url}" alt="">` : ''}
           <div><div class="muted">${site.name}</div><h1>${type.name}</h1><div>Which one? The unit number is on the label.</div></div></div>
         <div class="units">${units.map((u) => html`
-          <a class="unit" href="/r/${u.qr_code}">
+          <a class="unit" href="/r/${u.qr_code}?via=site">
             <strong>${u.unit_number}</strong> <span>${u.name || ''}</span>
             ${u.open_number ? html`<span class="tag">already reported #${u.open_number}</span>` : ''}
           </a>`)}
@@ -252,13 +257,12 @@ router.get('/s/:code/t/:typeId/report', async (req, res) => {
   const { site, type } = await siteAndType(req);
   if (!site || !type) return notFound(req, res, 'machine type');
   req.theme = await theme.forCustomer(site.customer_id);
-  const p = req.person && req.person.customer_id === site.customer_id ? req.person : null;
-  res.send(layout({ theme: req.theme, title: `Report a fault: ${type.name}`, person: p,
+  res.send(layout({ theme: req.theme, title: `Report a fault: ${type.name}`,
     body: html`
       <section class="card narrow">
         <div class="machine-head">${type.picture_url ? html`<img src="${type.picture_url}" alt="">` : ''}
           <div><div class="muted">${site.name}</div><h1>${type.name}</h1><div>Unit not known: the engineer will confirm it on site.</div></div></div>
-        ${reportForm({ action: `/s/${site.qr_code}/t/${type.id}/report`, p, category: type.category,
+        ${reportForm({ action: `/s/${site.qr_code}/t/${type.id}/report`, category: type.category,
           extra: html`<label>Where is it?<input name="location" placeholder="e.g. by the bar, second from the left"></label>` })}
       </section>`,
   }));
@@ -268,14 +272,13 @@ router.post('/s/:code/t/:typeId/report', (req, res, next) => req.app.locals.uplo
   const { site, type } = await siteAndType(req);
   if (!site || !type) return res.status(404).send('Unknown machine type');
   req.theme = await theme.forCustomer(site.customer_id);
-  const p = req.person && req.person.customer_id === site.customer_id ? req.person : null;
-  const r = readReport(req, p);
+  const r = readReport(req, null);
   const location = (req.body.location || '').trim().slice(0, 200);
   if (location) r.notes = `Location: ${location}${r.notes ? `. ${r.notes}` : ''}`;
   const t = await tickets.createTicket({
-    customerId: site.customer_id, siteId: site.id, machineId: null, machineTypeId: type.id, source: 'qr', ...r, personId: p && p.id,
+    customerId: site.customer_id, siteId: site.id, machineId: null, machineTypeId: type.id, source: 'qr', ...r,
   });
-  res.send(thanks(req, p, `${type.name} (unit to be confirmed)`, t.number, t.id));
+  res.send(thanks(req, null, `${type.name} (unit to be confirmed)`, t.number, t.id));
 });
 
 module.exports = router;
